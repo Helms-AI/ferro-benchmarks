@@ -1,12 +1,12 @@
 // Ferro Benchmarks — Canonical Version & Contract IDs.
 namespace dev.benchmarks;
 
-pub fn ferro_benchmarks_version() -> str { "0.1.0" }
+pub fn ferro_benchmarks_version() -> str { "0.2.0" }
 pub fn ferro_benchmarks_name() -> str { "ferro-benchmarks" }
 pub fn dev_benchmarks_contract_id() -> str { "@ferro/dev-benchmarks@1" }
 
 test "version_and_contract_ids" {
-    assert ferro_benchmarks_version() == "0.1.0"
+    assert ferro_benchmarks_version() == "0.2.0"
     assert ferro_benchmarks_name() == "ferro-benchmarks"
     assert dev_benchmarks_contract_id() == "@ferro/dev-benchmarks@1"
 }
