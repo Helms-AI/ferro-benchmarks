@@ -1,0 +1,8 @@
+/// `dev.bench.driver`: pure-Ferro `bbench.v1` locked benchmark receipt validator & paired verdict engine.
+Package {
+    name: "dev.bench.driver"
+    src: "."
+    version: "0.1.0"
+    caps: []
+    deps: []
+}

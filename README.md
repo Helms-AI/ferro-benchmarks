@@ -7,6 +7,9 @@ Reproducible, zero-unsafe Ferro benchmark suite comparing Ferro against Blood, R
 | Sub-package | Namespace | Contract ID | Role |
 | :--- | :--- | :--- | :--- |
 | `pkg/bench/` | `dev.benchmarks` | `@ferro/dev-benchmarks@1` | Reproducible benchmark harness & receipts |
+| `pkg/bench.driver/` | `dev.bench.driver` | `@ferro/dev-bench-driver@1` | `bbench.v1` locked receipt validator & ABBA schedule |
+| `pkg/bench.suites/` | `dev.bench.suites` | `@ferro/dev-bench-suites@1` | 41 zero-unsafe suites registry & deterministic kernel hash |
+| `pkg/bench.conformance/` | `dev.bench.conformance` | `@ferro/dev-bench-conformance@1` | Ecosystem-wide 100% parity conformance lock gate |
 
 ## GitFlow
 
