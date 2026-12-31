@@ -1,0 +1,8 @@
+/// `dev.bench.conformance`: ecosystem-wide 100% parity conformance lock verifier across all 6 Ferro repos.
+Package {
+    name: "dev.bench.conformance"
+    src: "."
+    version: "0.1.0"
+    caps: []
+    deps: ["dev.bench.driver", "dev.bench.suites"]
+}

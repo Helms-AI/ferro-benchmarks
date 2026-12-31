@@ -1,0 +1,147 @@
+// Ferro Benchmarks Suites — all 41 zero-unsafe benchmark suites aligned with blood-benchmarks/benches/*/bench.toml.
+namespace dev.bench.suites;
+
+pub fn bste_contract_id() -> str { "@ferro/dev-bench-suites@1" }
+pub fn bste_expected_suite_count() -> u64 { 41u64 }
+pub fn bste_max_smoke_iters() -> u64 { 1048576u64 }
+
+pub struct BsteSuite {
+    pub id: str,
+    pub tier: u8,
+    pub zero_unsafe: bool,
+    pub hashes_output: bool,
+}
+
+priv fn bste_mk(id: str, tier: u8) -> BsteSuite {
+    BsteSuite { id: id, tier: tier, zero_unsafe: true, hashes_output: true }
+}
+
+// All 41 official zero-unsafe benchmark suites (exact ID & tier parity with blood-benchmarks/benches/*/bench.toml).
+pub fn bste_catalog() -> Vec<BsteSuite> {
+    let t1: u8 = bdrv_tier_strict_1to1()
+    let t2: u8 = bdrv_tier_idiomatic_safe()
+    let t3: u8 = bdrv_tier_safe_tuned()
+    let out: Vec<BsteSuite> = Vec.new()
+    out.push(bste_mk("1brc", t2))
+    out.push(bste_mk("blood-test", t2))
+    out.push(bste_mk("bob-3d", t2))
+    out.push(bste_mk("brotli", t2))
+    out.push(bste_mk("bsqlite", t2))
+    out.push(bste_mk("bvr41", t1))
+    out.push(bste_mk("clbg-kernels", t1))
+    out.push(bste_mk("cli-suite", t2))
+    out.push(bste_mk("compile-scale", t2))
+    out.push(bste_mk("compile-time", t2))
+    out.push(bste_mk("csv", t3))
+    out.push(bste_mk("float-url", t2))
+    out.push(bste_mk("grep", t2))
+    out.push(bste_mk("http", t2))
+    out.push(bste_mk("http-c10k", t2))
+    out.push(bste_mk("image", t2))
+    out.push(bste_mk("json", t3))
+    out.push(bste_mk("lossless", t2))
+    out.push(bste_mk("lz4", t2))
+    out.push(bste_mk("markdown", t2))
+    out.push(bste_mk("ninja", t2))
+    out.push(bste_mk("order-book", t2))
+    out.push(bste_mk("parquet", t2))
+    out.push(bste_mk("pdf-toolkit", t2))
+    out.push(bste_mk("proto", t2))
+    out.push(bste_mk("regex", t2))
+    out.push(bste_mk("related-post-gen", t2))
+    out.push(bste_mk("scheduler", t2))
+    out.push(bste_mk("smhasher3-hash", t2))
+    out.push(bste_mk("svg-render", t2))
+    out.push(bste_mk("temporal-mini", t2))
+    out.push(bste_mk("toml", t2))
+    out.push(bste_mk("tree-sitter", t2))
+    out.push(bste_mk("wasm", t2))
+    out.push(bste_mk("wasm-opt", t2))
+    out.push(bste_mk("wireguard", t2))
+    out.push(bste_mk("workflows-10k", t2))
+    out.push(bste_mk("yaml", t2))
+    out.push(bste_mk("zlib", t2))
+    out.push(bste_mk("zoekt", t2))
+    out.push(bste_mk("zstd", t2))
+    out
+}
+
+priv fn bste_find_canonical(canon: Vec<BsteSuite>, id: str) -> bool {
+    let i: u64 = 0u64
+    while i < canon.len() {
+        if canon[i].id == id { return true }
+        i = i + 1u64
+    }
+    false
+}
+
+pub fn bste_validate_catalog(suites: Vec<BsteSuite>) -> Result<bool, str> {
+    if suites.len() != bste_expected_suite_count() {
+        return Result<bool, str>.Err("suites: catalog must contain exactly 41 suites")
+    }
+    let canon: Vec<BsteSuite> = bste_catalog()
+    let i: u64 = 0u64
+    while i < suites.len() {
+        let s: BsteSuite = suites[i]
+        if !bdrv_is_valid_suite_id(s.id) { return Result<bool, str>.Err("suites: invalid suite id") }
+        if !bste_find_canonical(canon, s.id) {
+            return Result<bool, str>.Err("suites: suite id not in canonical 41-suite registry")
+        }
+        if !bdrv_is_valid_tier(s.tier) { return Result<bool, str>.Err("suites: invalid tier") }
+        if !s.zero_unsafe { return Result<bool, str>.Err("suites: unsafe suite forbidden") }
+        if !s.hashes_output { return Result<bool, str>.Err("suites: suite must hash real output bytes") }
+        let j: u64 = i + 1u64
+        while j < suites.len() {
+            if suites[j].id == s.id { return Result<bool, str>.Err("suites: duplicate suite id") }
+            j = j + 1u64
+        }
+        i = i + 1u64
+    }
+    Result<bool, str>.Ok(true)
+}
+
+// Deterministic bounded zero-unsafe micro-kernel hashing real output bytes (byte-wise FNV-1a-64 -> SHA-256).
+@overflow(wrap)
+pub fn bste_smoke_kernel_digest(iters: u64) -> Result<str, str> {
+    if iters > bste_max_smoke_iters() {
+        return Result<str, str>.Err("suites: smoke iteration count exceeds cap")
+    }
+    let acc: u64 = 0xcbf29ce484222325u64
+    let i: u64 = 0u64
+    while i < iters {
+        let v: u64 = i + 1u64
+        let b: u64 = 0u64
+        while b < 8u64 {
+            acc = (acc ^ ((v >> (b * 8u64)) & 255u64)) * 0x100000001b3u64
+            b = b + 1u64
+        }
+        i = i + 1u64
+    }
+    let buf: Bytes = Bytes.with_capacity(8u64)
+    let k: u64 = 0u64
+    while k < 8u64 {
+        buf.push_byte(((acc >> (k * 8u64)) & 255u64).to_u8())
+        k = k + 1u64
+    }
+    Result<str, str>.Ok(bdrv_sha256_hex(buf.view_of()))
+}
+
+test "bench_suites_all_41_unique_zero_unsafe" {
+    assert bste_contract_id() == "@ferro/dev-bench-suites@1"
+    let cat: Vec<BsteSuite> = bste_catalog()
+    assert cat.len() == 41u64
+    assert match bste_validate_catalog(cat) { .Ok(b) => b, .Err(_) => false }
+    // Reject fabricated 41-entry catalog
+    let fake: Vec<BsteSuite> = Vec.new()
+    let fi: u64 = 0u64
+    while fi < 41u64 {
+        fake.push(bste_mk("fake-suite", bdrv_tier_idiomatic_safe()))
+        fi = fi + 1u64
+    }
+    assert match bste_validate_catalog(fake) { .Err(_) => true, .Ok(_) => false }
+    let d1: str = match bste_smoke_kernel_digest(64u64) { .Ok(s) => s, .Err(_) => "" }
+    let d2: str = match bste_smoke_kernel_digest(64u64) { .Ok(s) => s, .Err(_) => "" }
+    let d3: str = match bste_smoke_kernel_digest(65u64) { .Ok(s) => s, .Err(_) => "" }
+    assert bdrv_ct_eq_hex64(d1, d2) && !bdrv_ct_eq_hex64(d1, d3)
+    assert match bste_smoke_kernel_digest(2000000u64) { .Err(_) => true, .Ok(_) => false }
+}
