@@ -1,0 +1,297 @@
+// Ferro Benchmarks Driver — bbench.v1 locked receipt schema, paired ABBA check & honest win rules.
+namespace dev.bench.driver;
+
+pub fn bdrv_contract_id() -> str { "@ferro/dev-bench-driver@1" }
+pub fn bdrv_schema_version() -> str { "bbench.v1" }
+pub fn bdrv_max_load_1m_milli() -> u64 { 500u64 } // 0.50 load_1m ceiling
+pub fn bdrv_min_runs() -> u64 { 10u64 }
+pub fn bdrv_max_runs() -> u64 { 1024u64 }
+pub fn bdrv_min_warmup() -> u64 { 3u64 }
+pub fn bdrv_max_warmup() -> u64 { 256u64 }
+pub fn bdrv_max_samples() -> u64 { 4096u64 }
+
+// Zero-unsafe tier tags (never mix tiers in headline comparisons or geomeans; Unchecked excluded)
+pub fn bdrv_tier_strict_1to1() -> u8 { 1u8 }
+pub fn bdrv_tier_idiomatic_safe() -> u8 { 2u8 }
+pub fn bdrv_tier_safe_tuned() -> u8 { 3u8 }
+
+// Statistical paired verdict kinds
+pub fn bdrv_verdict_faster() -> u8 { 1u8 }
+pub fn bdrv_verdict_slower() -> u8 { 2u8 }
+pub fn bdrv_verdict_inconclusive() -> u8 { 3u8 }
+pub fn bdrv_verdict_bimodal() -> u8 { 4u8 }
+
+// Visibility tags
+pub fn bdrv_vis_public() -> u8 { 0u8 }
+pub fn bdrv_vis_private() -> u8 { 1u8 }
+
+pub struct BdrvReceipt {
+    pub schema: str,
+    pub suite_id: str,
+    pub tier: u8,
+    pub rival_tier: u8,
+    pub locked: bool,
+    pub interleaved_abba: bool,
+    pub runs: u64,
+    pub warmup: u64,
+    pub load_1m_milli: u64,
+    pub zero_unsafe: bool,
+    pub output_sha256_a: str,
+    pub output_sha256_b: str,
+    pub scope_matches: bool,
+    pub verdict: u8,
+    pub visibility: u8,
+    pub median_ns_a: u64,
+    pub median_ns_b: u64,
+}
+
+pub fn bdrv_is_valid_sha256(h: str) -> bool {
+    if h.len() != 64u64 { return false }
+    let nz: bool = false
+    let i: u64 = 0u64
+    while i < 64u64 {
+        let c: u8 = h.byte(i)
+        let ok: bool = (c >= 48u8 && c <= 57u8) || (c >= 97u8 && c <= 102u8)
+        if !ok { return false }
+        if c != 48u8 { nz = true }
+        i = i + 1u64
+    }
+    nz
+}
+
+pub fn bdrv_ct_eq_hex64(a: str, b: str) -> bool {
+    if !bdrv_is_valid_sha256(a) || !bdrv_is_valid_sha256(b) { return false }
+    let d: u64 = 0u64
+    let i: u64 = 0u64
+    while i < 64u64 {
+        d = d | (a.byte(i).to_u64() ^ b.byte(i).to_u64())
+        i = i + 1u64
+    }
+    d == 0u64
+}
+
+pub fn bdrv_is_valid_tier(t: u8) -> bool {
+    t == bdrv_tier_strict_1to1() || t == bdrv_tier_idiomatic_safe() || t == bdrv_tier_safe_tuned()
+}
+
+pub fn bdrv_is_valid_verdict(v: u8) -> bool {
+    v == bdrv_verdict_faster() || v == bdrv_verdict_slower()
+        || v == bdrv_verdict_inconclusive() || v == bdrv_verdict_bimodal()
+}
+
+priv fn bdrv_is_alnum_lower(c: u8) -> bool {
+    (c >= 97u8 && c <= 122u8) || (c >= 48u8 && c <= 57u8)
+}
+
+pub fn bdrv_is_valid_suite_id(id: str) -> bool {
+    let n: u64 = id.len()
+    if n == 0u64 || n > 64u64 { return false }
+    if !bdrv_is_alnum_lower(id.byte(0u64)) || !bdrv_is_alnum_lower(id.byte(n - 1u64)) {
+        return false
+    }
+    let prev_sep: bool = false
+    let i: u64 = 1u64
+    while i < n {
+        let c: u8 = id.byte(i)
+        let is_sep: bool = c == 45u8 || c == 95u8
+        if !bdrv_is_alnum_lower(c) && !is_sep { return false }
+        if is_sep && prev_sep { return false }
+        prev_sep = is_sep
+        i = i + 1u64
+    }
+    true
+}
+
+// Validates a receipt for official publication (strictly enforces quiet, locked, paired, zero-unsafe, parity & verdict consistency).
+pub fn bdrv_validate_official_receipt(r: BdrvReceipt) -> Result<bool, str> {
+    if r.schema != bdrv_schema_version() { return Result<bool, str>.Err("bench: schema must be bbench.v1") }
+    if r.visibility != bdrv_vis_public() { return Result<bool, str>.Err("bench: private receipt cannot be published") }
+    if !bdrv_is_valid_suite_id(r.suite_id) { return Result<bool, str>.Err("bench: invalid suite id") }
+    if !bdrv_is_valid_tier(r.tier) || r.tier != r.rival_tier {
+        return Result<bool, str>.Err("bench: tiers missing or mismatched (never mix tiers)")
+    }
+    if !r.zero_unsafe { return Result<bool, str>.Err("bench: benchmark violates zero-unsafe invariant") }
+    if !r.locked { return Result<bool, str>.Err("bench: unlocked run is directional only") }
+    if !r.interleaved_abba { return Result<bool, str>.Err("bench: must use interleaved ABBA order in same session") }
+    if r.runs < bdrv_min_runs() || r.runs > bdrv_max_runs() || (r.runs & 1u64) != 0u64 {
+        return Result<bool, str>.Err("bench: runs must be even and in 10..=1024")
+    }
+    if r.warmup < bdrv_min_warmup() || r.warmup > bdrv_max_warmup() {
+        return Result<bool, str>.Err("bench: warmup must be in 3..=256")
+    }
+    if r.load_1m_milli > bdrv_max_load_1m_milli() {
+        return Result<bool, str>.Err("bench: load_1m exceeds 0.50 ceiling")
+    }
+    if !r.scope_matches { return Result<bool, str>.Err("bench: scope caveat forbids headline claim") }
+    if !bdrv_ct_eq_hex64(r.output_sha256_a, r.output_sha256_b) {
+        return Result<bool, str>.Err("bench: output SHA-256 parity mismatch")
+    }
+    if r.median_ns_a == 0u64 || r.median_ns_b == 0u64 {
+        return Result<bool, str>.Err("bench: median timing must be > 0")
+    }
+    if !bdrv_is_valid_verdict(r.verdict) {
+        return Result<bool, str>.Err("bench: invalid statistical verdict code")
+    }
+    if r.verdict == bdrv_verdict_faster() && r.median_ns_a >= r.median_ns_b {
+        return Result<bool, str>.Err("bench: Faster verdict contradicts median timings")
+    }
+    if r.verdict == bdrv_verdict_slower() && r.median_ns_a <= r.median_ns_b {
+        return Result<bool, str>.Err("bench: Slower verdict contradicts median timings")
+    }
+    Result<bool, str>.Ok(true)
+}
+
+// Strict Win rule: official receipt valid AND verdict == Faster (never Inconclusive/Bimodal/ratio alone).
+pub fn bdrv_counts_as_win(r: BdrvReceipt) -> bool {
+    match bdrv_validate_official_receipt(r) {
+        .Ok(_) => r.verdict == bdrv_verdict_faster(),
+        .Err(_) => false,
+    }
+}
+
+// Deterministic insertion-sorted median in nanoseconds (bounded & overflow-safe midpoint).
+pub fn bdrv_median_ns(samples: Vec<u64>) -> Result<u64, str> {
+    if samples.len() == 0u64 || samples.len() > bdrv_max_samples() {
+        return Result<u64, str>.Err("bench: sample count out of bounds (1..=4096)")
+    }
+    let s: Vec<u64> = Vec.new()
+    let i: u64 = 0u64
+    while i < samples.len() {
+        s.push(samples[i])
+        i = i + 1u64
+    }
+    let a: u64 = 1u64
+    while a < s.len() {
+        let cur: u64 = s[a]
+        let j: u64 = a
+        while j > 0u64 && s[j - 1u64] > cur {
+            s[j] = s[j - 1u64]
+            j = j - 1u64
+        }
+        s[j] = cur
+        a = a + 1u64
+    }
+    let n: u64 = s.len()
+    let mid: u64 = n / 2u64
+    if (n & 1u64) == 1u64 {
+        Result<u64, str>.Ok(s[mid])
+    } else {
+        let lo: u64 = s[mid - 1u64]
+        let hi: u64 = s[mid]
+        Result<u64, str>.Ok(lo + (hi - lo) / 2u64)
+    }
+}
+
+// Builds a canonical ABBA run schedule of length 2 * pairs (A,B,B,A,...).
+pub fn bdrv_abba_schedule(pairs: u64) -> Result<Vec<u8>, str> {
+    if pairs == 0u64 || pairs > 512u64 {
+        return Result<Vec<u8>, str>.Err("bench: ABBA pair count out of bounds")
+    }
+    let out: Vec<u8> = Vec.new()
+    let i: u64 = 0u64
+    while i < pairs {
+        if (i & 1u64) == 0u64 {
+            out.push(0u8)
+            out.push(1u8)
+        } else {
+            out.push(1u8)
+            out.push(0u8)
+        }
+        i = i + 1u64
+    }
+    Result<Vec<u8>, str>.Ok(out)
+}
+
+pub fn bdrv_sha256_hex(data: [u8]) -> str {
+    let d: [u8; 32] = std.hash.sha256(data)
+    let lut: str = "0123456789abcdef"
+    let out: str = ""
+    let i: u64 = 0u64
+    while i < 32u64 {
+        let b: u64 = d[i].to_u64()
+        out.push_byte(lut.byte(b >> 4u64))
+        out.push_byte(lut.byte(b & 15u64))
+        i = i + 1u64
+    }
+    out
+}
+
+test "bench_driver_bbench_v1_validation_and_abba" {
+    assert bdrv_contract_id() == "@ferro/dev-bench-driver@1"
+    assert bdrv_schema_version() == "bbench.v1"
+    // Known-answer SHA-256 vectors for "" and "abc"
+    assert bdrv_sha256_hex(Bytes.new().view_of()) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    assert bdrv_sha256_hex(std.bytes.from_str("abc").view_of()) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    let h: str = bdrv_sha256_hex(std.bytes.from_str("parity-output-v1").view_of())
+    let bad_h: str = bdrv_sha256_hex(std.bytes.from_str("parity-output-v2").view_of())
+    let zero_h: str = "0000000000000000000000000000000000000000000000000000000000000000"
+    let ok_r: BdrvReceipt = BdrvReceipt {
+        schema: "bbench.v1", suite_id: "json", tier: 3u8, rival_tier: 3u8,
+        locked: true, interleaved_abba: true, runs: 10u64, warmup: 3u64,
+        load_1m_milli: 250u64, zero_unsafe: true, output_sha256_a: h, output_sha256_b: h,
+        scope_matches: true, verdict: bdrv_verdict_faster(), visibility: bdrv_vis_public(),
+        median_ns_a: 1000u64, median_ns_b: 1200u64,
+    }
+    assert match bdrv_validate_official_receipt(ok_r) { .Ok(b) => b, .Err(_) => false }
+    assert bdrv_counts_as_win(ok_r)
+    // Reject mixed tiers, private visibility, high load, unsafe, inconclusive, bimodal, SHA mismatch, zero hash
+    let mixed: BdrvReceipt = ok_r
+    mixed.rival_tier = 2u8
+    assert !bdrv_counts_as_win(mixed)
+    let priv_r: BdrvReceipt = ok_r
+    priv_r.visibility = bdrv_vis_private()
+    assert !bdrv_counts_as_win(priv_r)
+    let hot: BdrvReceipt = ok_r
+    hot.load_1m_milli = 501u64
+    assert !bdrv_counts_as_win(hot)
+    let uns: BdrvReceipt = ok_r
+    uns.zero_unsafe = false
+    assert !bdrv_counts_as_win(uns)
+    let inc: BdrvReceipt = ok_r
+    inc.verdict = bdrv_verdict_inconclusive()
+    assert !bdrv_counts_as_win(inc)
+    let bim: BdrvReceipt = ok_r
+    bim.verdict = bdrv_verdict_bimodal()
+    assert !bdrv_counts_as_win(bim)
+    let mm: BdrvReceipt = ok_r
+    mm.output_sha256_b = bad_h
+    assert !bdrv_counts_as_win(mm)
+    let zh: BdrvReceipt = ok_r
+    zh.output_sha256_a = zero_h
+    zh.output_sha256_b = zero_h
+    assert !bdrv_counts_as_win(zh)
+    // Reject invalid verdict code, verdict vs median contradiction, odd/oversized runs, bad suite_id, zero medians
+    let bv: BdrvReceipt = ok_r
+    bv.verdict = 99u8
+    assert match bdrv_validate_official_receipt(bv) { .Err(_) => true, .Ok(_) => false }
+    let bad_fast: BdrvReceipt = ok_r
+    bad_fast.median_ns_a = 5000u64
+    assert !bdrv_counts_as_win(bad_fast)
+    let bad_slow: BdrvReceipt = ok_r
+    bad_slow.verdict = bdrv_verdict_slower()
+    assert match bdrv_validate_official_receipt(bad_slow) { .Err(_) => true, .Ok(_) => false }
+    let odd_runs: BdrvReceipt = ok_r
+    odd_runs.runs = 11u64
+    assert !bdrv_counts_as_win(odd_runs)
+    let huge_runs: BdrvReceipt = ok_r
+    huge_runs.runs = 2048u64
+    assert !bdrv_counts_as_win(huge_runs)
+    let zero_m: BdrvReceipt = ok_r
+    zero_m.median_ns_a = 0u64
+    assert !bdrv_counts_as_win(zero_m)
+    assert !bdrv_is_valid_suite_id("json-") && !bdrv_is_valid_suite_id("a_") && !bdrv_is_valid_suite_id("a--b") && !bdrv_is_valid_suite_id("-a")
+    // Median & ABBA schedule bounds
+    let xs: Vec<u64> = Vec.new()
+    xs.push(40u64)
+    xs.push(10u64)
+    xs.push(30u64)
+    xs.push(20u64)
+    assert match bdrv_median_ns(xs) { .Ok(m) => m == 25u64, .Err(_) => false }
+    xs.push(50u64)
+    assert match bdrv_median_ns(xs) { .Ok(m) => m == 30u64, .Err(_) => false }
+    assert match bdrv_median_ns(Vec.new()) { .Err(_) => true, .Ok(_) => false }
+    let sched: Vec<u8> = match bdrv_abba_schedule(2u64) { .Ok(v) => v, .Err(_) => Vec.new() }
+    assert sched.len() == 4u64 && sched[0] == 0u8 && sched[1] == 1u8 && sched[2] == 1u8 && sched[3] == 0u8
+    assert match bdrv_abba_schedule(0u64) { .Err(_) => true, .Ok(_) => false }
+    assert match bdrv_abba_schedule(513u64) { .Err(_) => true, .Ok(_) => false }
+}

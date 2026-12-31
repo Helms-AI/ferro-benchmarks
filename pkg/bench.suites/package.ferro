@@ -1,0 +1,8 @@
+/// `dev.bench.suites`: registry of all 41 zero-unsafe benchmark suites & deterministic kernel hash check.
+Package {
+    name: "dev.bench.suites"
+    src: "."
+    version: "0.2.0"
+    caps: []
+    deps: ["dev.bench.driver"]
+}

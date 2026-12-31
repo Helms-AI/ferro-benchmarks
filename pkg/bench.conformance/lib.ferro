@@ -1,0 +1,110 @@
+// Ferro Benchmarks Conformance — ecosystem 100% parity lock verifier across all 6 canonical Ferro repos.
+namespace dev.bench.conformance;
+
+pub fn bcnf_contract_id() -> str { "@ferro/dev-bench-conformance@1" }
+
+pub struct BcnfRepoGate {
+    pub repo_slug: str,
+    pub pure_ferro: bool,
+    pub zero_blood_files: bool,
+    pub ci_green: bool,
+    pub verifier_approved: bool,
+    pub parity_items_total: u64,
+    pub parity_items_verified: u64,
+}
+
+pub fn bcnf_is_canonical_repo(slug: str) -> bool {
+    slug == "Helms-AI/ferro"
+        || slug == "Helms-AI/ferro-web"
+        || slug == "Helms-AI/ferro-net"
+        || slug == "Helms-AI/rivet"
+        || slug == "Helms-AI/ferro-sys"
+        || slug == "Helms-AI/ferro-benchmarks"
+}
+
+pub fn bcnf_verify_ecosystem_lock(gates: Vec<BcnfRepoGate>, suites: Vec<BsteSuite>) -> Result<bool, str> {
+    let _cat_ok: bool = match bste_validate_catalog(suites) {
+        .Ok(b) => b,
+        .Err(e) => return Result<bool, str>.Err(e),
+    }
+    if gates.len() != 6u64 {
+        return Result<bool, str>.Err("conformance: expected all 6 canonical Ferro ecosystem repos")
+    }
+    let max_u: u64 = 0xffffffffffffffffu64
+    let i: u64 = 0u64
+    let total: u64 = 0u64
+    let done: u64 = 0u64
+    while i < gates.len() {
+        let g: BcnfRepoGate = gates[i]
+        if !bcnf_is_canonical_repo(g.repo_slug) {
+            return Result<bool, str>.Err("conformance: non-canonical repo slug rejected")
+        }
+        let j: u64 = i + 1u64
+        while j < gates.len() {
+            if gates[j].repo_slug == g.repo_slug {
+                return Result<bool, str>.Err("conformance: duplicate repo slug")
+            }
+            j = j + 1u64
+        }
+        if !g.pure_ferro { return Result<bool, str>.Err("conformance: non-Ferro code detected") }
+        if !g.zero_blood_files { return Result<bool, str>.Err("conformance: .blood file detected") }
+        if !g.ci_green { return Result<bool, str>.Err("conformance: repo CI not green") }
+        if !g.verifier_approved { return Result<bool, str>.Err("conformance: independent Verifier sign-off missing") }
+        if g.parity_items_total == 0u64 {
+            return Result<bool, str>.Err("conformance: per-repo parity_items_total must be > 0")
+        }
+        if g.parity_items_verified > g.parity_items_total {
+            return Result<bool, str>.Err("conformance: verified count exceeds total")
+        }
+        if g.parity_items_verified != g.parity_items_total {
+            return Result<bool, str>.Err("conformance: incomplete parity items remain")
+        }
+        if g.parity_items_total > max_u - total {
+            return Result<bool, str>.Err("conformance: parity_items_total sum overflow")
+        }
+        total = total + g.parity_items_total
+        done = done + g.parity_items_verified
+        i = i + 1u64
+    }
+    if total == 0u64 || done != total {
+        return Result<bool, str>.Err("conformance: ecosystem parity is not 100%")
+    }
+    Result<bool, str>.Ok(true)
+}
+
+priv fn bcnf_clone_with_mod(gs: Vec<BcnfRepoGate>, idx: u64, slug: str, pure: bool, zb: bool, ci: bool, ver: bool, tot: u64, done: u64) -> Vec<BcnfRepoGate> {
+    let out: Vec<BcnfRepoGate> = Vec.new()
+    let k: u64 = 0u64
+    while k < gs.len() {
+        if k == idx {
+            out.push(BcnfRepoGate { repo_slug: slug, pure_ferro: pure, zero_blood_files: zb, ci_green: ci, verifier_approved: ver, parity_items_total: tot, parity_items_verified: done })
+        } else {
+            out.push(gs[k])
+        }
+        k = k + 1u64
+    }
+    out
+}
+
+test "bench_conformance_ecosystem_lock_gate" {
+    assert bcnf_contract_id() == "@ferro/dev-bench-conformance@1"
+    let suites: Vec<BsteSuite> = bste_catalog()
+    let gs: Vec<BcnfRepoGate> = Vec.new()
+    gs.push(BcnfRepoGate { repo_slug: "Helms-AI/ferro", pure_ferro: true, zero_blood_files: true, ci_green: true, verifier_approved: true, parity_items_total: 24u64, parity_items_verified: 24u64 })
+    gs.push(BcnfRepoGate { repo_slug: "Helms-AI/ferro-web", pure_ferro: true, zero_blood_files: true, ci_green: true, verifier_approved: true, parity_items_total: 3u64, parity_items_verified: 3u64 })
+    gs.push(BcnfRepoGate { repo_slug: "Helms-AI/ferro-net", pure_ferro: true, zero_blood_files: true, ci_green: true, verifier_approved: true, parity_items_total: 3u64, parity_items_verified: 3u64 })
+    gs.push(BcnfRepoGate { repo_slug: "Helms-AI/rivet", pure_ferro: true, zero_blood_files: true, ci_green: true, verifier_approved: true, parity_items_total: 3u64, parity_items_verified: 3u64 })
+    gs.push(BcnfRepoGate { repo_slug: "Helms-AI/ferro-sys", pure_ferro: true, zero_blood_files: true, ci_green: true, verifier_approved: true, parity_items_total: 2u64, parity_items_verified: 2u64 })
+    gs.push(BcnfRepoGate { repo_slug: "Helms-AI/ferro-benchmarks", pure_ferro: true, zero_blood_files: true, ci_green: true, verifier_approved: true, parity_items_total: 3u64, parity_items_verified: 3u64 })
+    assert match bcnf_verify_ecosystem_lock(gs, suites) { .Ok(b) => b, .Err(_) => false }
+    // Every fail-closed condition rejected
+    assert match bcnf_verify_ecosystem_lock(bcnf_clone_with_mod(gs, 0u64, "Helms-AI/ferro", true, true, true, true, 24u64, 23u64), suites) { .Err(_) => true, .Ok(_) => false }
+    assert match bcnf_verify_ecosystem_lock(bcnf_clone_with_mod(gs, 0u64, "Helms-AI/ferro ", true, true, true, true, 24u64, 24u64), suites) { .Err(_) => true, .Ok(_) => false }
+    assert match bcnf_verify_ecosystem_lock(bcnf_clone_with_mod(gs, 1u64, "Helms-AI/ferro", true, true, true, true, 3u64, 3u64), suites) { .Err(_) => true, .Ok(_) => false }
+    assert match bcnf_verify_ecosystem_lock(bcnf_clone_with_mod(gs, 0u64, "Helms-AI/ferro", false, true, true, true, 24u64, 24u64), suites) { .Err(_) => true, .Ok(_) => false }
+    assert match bcnf_verify_ecosystem_lock(bcnf_clone_with_mod(gs, 0u64, "Helms-AI/ferro", true, false, true, true, 24u64, 24u64), suites) { .Err(_) => true, .Ok(_) => false }
+    assert match bcnf_verify_ecosystem_lock(bcnf_clone_with_mod(gs, 0u64, "Helms-AI/ferro", true, true, false, true, 24u64, 24u64), suites) { .Err(_) => true, .Ok(_) => false }
+    assert match bcnf_verify_ecosystem_lock(bcnf_clone_with_mod(gs, 0u64, "Helms-AI/ferro", true, true, true, false, 24u64, 24u64), suites) { .Err(_) => true, .Ok(_) => false }
+    assert match bcnf_verify_ecosystem_lock(bcnf_clone_with_mod(gs, 2u64, "Helms-AI/ferro-net", true, true, true, true, 0u64, 0u64), suites) { .Err(_) => true, .Ok(_) => false }
+    assert match bcnf_verify_ecosystem_lock(Vec.new(), suites) { .Err(_) => true, .Ok(_) => false }
+}
