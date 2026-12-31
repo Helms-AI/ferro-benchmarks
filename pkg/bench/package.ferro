@@ -1,0 +1,9 @@
+/// `dev.benchmarks`: pure-Ferro reproducible benchmark suite
+/// (`@ferro/dev-benchmarks@1`).
+Package {
+    name: "dev.benchmarks"
+    src: "."
+    version: "0.1.0"
+    caps: [.Clock, .Env, .Fs, .Stdio]
+    deps: []
+}
