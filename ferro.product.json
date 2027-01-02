@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "profile": "lib",
+  "name": "Ferro Benchmarks",
+  "slug": "ferro-benchmarks",
+  "version_files": [
+    "pkg/bench.conformance/package.ferro",
+    "pkg/bench.driver/package.ferro",
+    "pkg/bench.suites/package.ferro",
+    "pkg/bench/package.ferro",
+    "pkg/bench/version.ferro"
+  ],
+  "pure_ferro": ["pkg"],
+  "tests": [
+    ["ferro", "check", "."],
+    ["ferro", "test", "."]
+  ]
+}
